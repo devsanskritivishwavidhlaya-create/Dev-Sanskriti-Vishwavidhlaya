@@ -29,7 +29,7 @@
     { "source": "/portal", "destination": "/portal/index.html" },
     { "source": "/portal/", "destination": "/portal/index.html" },
     { "source": "/portal/:path*", "destination": "/portal/index.html" },
-    { "source": "/api/:path*", "destination": "https://provision-tears-flights-annual.trycloudflare.com/api/:path*" },
-    { "source": "/uploads/:path*", "destination": "https://provision-tears-flights-annual.trycloudflare.com/uploads/:path*" }
+    { "source": "/api/:path*", "destination": "https://atom-laboratory-hosts-composer.trycloudflare.com/api/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://atom-laboratory-hosts-composer.trycloudflare.com/uploads/:path*" }
   ]
 }
