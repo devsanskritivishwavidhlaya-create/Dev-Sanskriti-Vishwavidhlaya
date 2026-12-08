@@ -286,7 +286,7 @@ export default function MarksheetTemplate({ student, course, termName }) {
 
   return (
     <div className="marksheet-a4-landscape-wrapper">
-      <div className="marksheet-a4-landscape">
+      <div className={`marksheet-a4-landscape${processedSubjects.length >= 9 ? ' ms-compact-table' : ''}`}>
         {/* High-Res Background Image with unique versioned name */}
         <img 
           src="marksheet-bg-v3.jpg" 
@@ -581,7 +581,17 @@ export default function MarksheetTemplate({ student, course, termName }) {
               </div>
 
               <div className="ms-signature-right">
-                <img src="Signature.png" alt="Signature" className="ms-sig-img" />
+                <img
+                  src="Signature-marksheet.png"
+                  alt="Signature"
+                  className="ms-sig-img"
+                  onError={(e) => {
+                    if (!e.currentTarget.dataset.fallback) {
+                      e.currentTarget.dataset.fallback = '1';
+                      e.currentTarget.src = 'Signature.png';
+                    }
+                  }}
+                />
                 <div className="ms-sig-lbl">Registrar</div>
               </div>
             </div>
