@@ -29,7 +29,7 @@
     { "source": "/portal", "destination": "/portal/index.html" },
     { "source": "/portal/", "destination": "/portal/index.html" },
     { "source": "/portal/:path*", "destination": "/portal/index.html" },
-    { "source": "/api/:path*", "destination": "https://certificates-advancement-formation-compliance.trycloudflare.com/api/:path*" },
-    { "source": "/uploads/:path*", "destination": "https://certificates-advancement-formation-compliance.trycloudflare.com/uploads/:path*" }
+    { "source": "/api/:path*", "destination": "https://settled-copper-important-weekly.trycloudflare.com/api/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://settled-copper-important-weekly.trycloudflare.com/uploads/:path*" }
   ]
 }
