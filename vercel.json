@@ -29,7 +29,7 @@
     { "source": "/portal", "destination": "/portal/index.html" },
     { "source": "/portal/", "destination": "/portal/index.html" },
     { "source": "/portal/:path*", "destination": "/portal/index.html" },
-    { "source": "/api/:path*", "destination": "https://out-four-radiation-bufing.trycloudflare.com/api/:path*" },
-    { "source": "/uploads/:path*", "destination": "https://out-four-radiation-bufing.trycloudflare.com/uploads/:path*" }
+    { "source": "/api/:path*", "destination": "https://biz-replies-yen-labels.trycloudflare.com/api/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://biz-replies-yen-labels.trycloudflare.com/uploads/:path*" }
   ]
 }
