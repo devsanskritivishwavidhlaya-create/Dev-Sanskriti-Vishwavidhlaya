@@ -29,7 +29,7 @@
     { "source": "/portal", "destination": "/portal/index.html" },
     { "source": "/portal/", "destination": "/portal/index.html" },
     { "source": "/portal/:path*", "destination": "/portal/index.html" },
-    { "source": "/api/:path*", "destination": "https://examining-specs-arrangements-ladies.trycloudflare.com/api/:path*" },
-    { "source": "/uploads/:path*", "destination": "https://examining-specs-arrangements-ladies.trycloudflare.com/uploads/:path*" }
+    { "source": "/api/:path*", "destination": "https://novel-downtown-ana-please.trycloudflare.com/api/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://novel-downtown-ana-please.trycloudflare.com/uploads/:path*" }
   ]
 }
