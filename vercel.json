@@ -29,7 +29,7 @@
     { "source": "/portal", "destination": "/portal/index.html" },
     { "source": "/portal/", "destination": "/portal/index.html" },
     { "source": "/portal/:path*", "destination": "/portal/index.html" },
-    { "source": "/api/:path*", "destination": "https://podcasts-par-build-involvement.trycloudflare.com/api/:path*" },
-    { "source": "/uploads/:path*", "destination": "https://podcasts-par-build-involvement.trycloudflare.com/uploads/:path*" }
+    { "source": "/api/:path*", "destination": "https://inkjet-beverages-animal-buffer.trycloudflare.com/api/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://inkjet-beverages-animal-buffer.trycloudflare.com/uploads/:path*" }
   ]
 }
