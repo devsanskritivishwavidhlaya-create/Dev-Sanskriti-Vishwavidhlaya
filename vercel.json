@@ -29,7 +29,7 @@
     { "source": "/portal", "destination": "/portal/index.html" },
     { "source": "/portal/", "destination": "/portal/index.html" },
     { "source": "/portal/:path*", "destination": "/portal/index.html" },
-    { "source": "/api/:path*", "destination": "https://challenge-olympics-daisy-invitation.trycloudflare.com/api/:path*" },
-    { "source": "/uploads/:path*", "destination": "https://challenge-olympics-daisy-invitation.trycloudflare.com/uploads/:path*" }
+    { "source": "/api/:path*", "destination": "https://linda-notifications-logo-basement.trycloudflare.com/api/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://linda-notifications-logo-basement.trycloudflare.com/uploads/:path*" }
   ]
 }
