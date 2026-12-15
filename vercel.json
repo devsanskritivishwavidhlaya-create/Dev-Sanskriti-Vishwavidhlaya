@@ -29,7 +29,7 @@
     { "source": "/portal", "destination": "/portal/index.html" },
     { "source": "/portal/", "destination": "/portal/index.html" },
     { "source": "/portal/:path*", "destination": "/portal/index.html" },
-    { "source": "/api/:path*", "destination": "https://freeware-matched-america-radiation.trycloudflare.com/api/:path*" },
-    { "source": "/uploads/:path*", "destination": "https://freeware-matched-america-radiation.trycloudflare.com/uploads/:path*" }
+    { "source": "/api/:path*", "destination": "https://entry-electronic-gasoline-professionals.trycloudflare.com/api/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://entry-electronic-gasoline-professionals.trycloudflare.com/uploads/:path*" }
   ]
 }
