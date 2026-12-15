@@ -31,6 +31,9 @@ export default function App() {
   const [serverOnline, setServerOnline] = useState(true);
   const [serverErrorMsg, setServerErrorMsg] = useState('');
   const [isRetrying, setIsRetrying] = useState(false);
+  const suppressAutoSyncRef = useRef(false);
+  const pollFailCountRef = useRef(0);
+  const isFetchingRef = useRef(false);
 
   const [currentView, setCurrentView] = useState(() => {
     const params = new URLSearchParams(window.location.search);
@@ -143,7 +146,10 @@ export default function App() {
     });
   };
 
-  const fetchInitialData = async () => {
+  const fetchInitialData = async (attempt = 0) => {
+    const attemptNum = typeof attempt === 'number' ? attempt : 0;
+    if (attemptNum === 0 && isFetchingRef.current) return;
+    isFetchingRef.current = true;
     setIsRetrying(true);
     setServerErrorMsg('');
     const token = typeof window !== 'undefined' ? sessionStorage.getItem('dsvv_auth_token') : null;
@@ -151,15 +157,18 @@ export default function App() {
       if (token) {
         const db = await api.getDb();
         const serverStudents = sanitizeStudents(db.students || []);
+        suppressAutoSyncRef.current = true;
         setStudents(serverStudents);
         setCourses(sanitizeCourses(db.courses && db.courses.length > 0 ? db.courses : DEFAULT_COURSES));
         setCenters(db.centers && db.centers.length > 0 ? db.centers : DEFAULT_CENTERS);
       } else {
         const crs = await api.getCourses();
         if (crs && crs.length > 0) {
+          suppressAutoSyncRef.current = true;
           setCourses(sanitizeCourses(crs));
         }
       }
+      pollFailCountRef.current = 0;
       setServerOnline(true);
       setServerErrorMsg('');
       setDbLoaded(true);
@@ -167,18 +176,27 @@ export default function App() {
       if (err.message && (err.message.includes('401') || err.message.includes('403') || err.message.includes('Authentication required') || err.message.includes('Invalid or expired') || err.message.includes('Access denied'))) {
         try {
           const crs = await api.getCourses();
-          if (crs && crs.length > 0) setCourses(sanitizeCourses(crs));
+          if (crs && crs.length > 0) {
+            suppressAutoSyncRef.current = true;
+            setCourses(sanitizeCourses(crs));
+          }
         } catch (_) {}
+        pollFailCountRef.current = 0;
         setServerOnline(true);
         setServerErrorMsg('');
         setDbLoaded(true);
         return;
+      }
+      if (attemptNum === 0) {
+        await new Promise(r => setTimeout(r, 1500));
+        return fetchInitialData(1);
       }
       console.error('Server offline or unreachable:', err);
       setServerOnline(false);
       setServerErrorMsg('Server Error: University server is currently offline. Please contact the administrator.');
       setDbLoaded(true);
     } finally {
+      isFetchingRef.current = false;
       setIsRetrying(false);
     }
   };
@@ -187,6 +205,24 @@ export default function App() {
   useEffect(() => {
     fetchInitialData();
   }, []);
+
+  // Automatically retry connection in the background whenever server is offline
+  useEffect(() => {
+    if (!dbLoaded || serverOnline) return;
+    const retryTimer = setInterval(() => {
+      if (!document.hidden && !isFetchingRef.current) {
+        fetchInitialData();
+      }
+    }, 8000);
+    const onFocus = () => {
+      if (!isFetchingRef.current) fetchInitialData();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(retryTimer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [dbLoaded, serverOnline]);
 
   // Admin Auth State
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(() => {
@@ -363,6 +399,7 @@ export default function App() {
       const cleanedStudents = data.students ? sanitizeStudents(data.students) : [];
       const cleanedCourses = data.courses ? sanitizeCourses(data.courses) : [];
       await api.importData({ ...data, students: cleanedStudents, courses: cleanedCourses });
+      suppressAutoSyncRef.current = true;
       if (cleanedStudents.length > 0) setStudents(cleanedStudents);
       if (cleanedCourses.length > 0) setCourses(cleanedCourses);
       if (data.centers && data.centers.length > 0) setCenters(data.centers);
@@ -447,6 +484,10 @@ export default function App() {
   // Auto-sync any state changes to Live Cloud Database (Admin only)
   useEffect(() => {
     if (!dbLoaded || !serverOnline) return;
+    if (suppressAutoSyncRef.current) {
+      suppressAutoSyncRef.current = false;
+      return;
+    }
     const token = typeof window !== 'undefined' ? sessionStorage.getItem('dsvv_auth_token') : null;
     if (!token || !isAdminLoggedIn) return;
     if (!students || students.length === 0) return;
@@ -462,16 +503,19 @@ export default function App() {
   useEffect(() => {
     if (!dbLoaded) return;
     const fetchLatestFromServer = () => {
+      if (document.hidden) return;
       const token = typeof window !== 'undefined' ? sessionStorage.getItem('dsvv_auth_token') : null;
       if (!token) return;
 
       api.getDb().then(db => {
+        pollFailCountRef.current = 0;
         setServerOnline(true);
         setServerErrorMsg('');
         if (db.students && Array.isArray(db.students) && db.students.length > 0) {
           const cleaned = sanitizeStudents(db.students);
           setStudents(prev => {
             if (JSON.stringify(prev) !== JSON.stringify(cleaned)) {
+              suppressAutoSyncRef.current = true;
               return cleaned;
             }
             return prev;
@@ -481,6 +525,7 @@ export default function App() {
           const cleanedCourses = sanitizeCourses(db.courses);
           setCourses(prev => {
             if (JSON.stringify(prev) !== JSON.stringify(cleanedCourses)) {
+              suppressAutoSyncRef.current = true;
               return cleanedCourses;
             }
             return prev;
@@ -489,6 +534,7 @@ export default function App() {
         if (db.centers && Array.isArray(db.centers) && db.centers.length > 0) {
           setCenters(prev => {
             if (JSON.stringify(prev) !== JSON.stringify(db.centers)) {
+              suppressAutoSyncRef.current = true;
               return db.centers;
             }
             return prev;
@@ -498,13 +544,16 @@ export default function App() {
         if (err.message && (err.message.includes('401') || err.message.includes('403') || err.message.includes('Authentication required') || err.message.includes('Invalid or expired'))) {
           return;
         }
-        console.warn('Backend server poll unreachable (server offline):', err);
-        setServerOnline(false);
-        setServerErrorMsg('Server Error: University server is currently offline. Please contact the administrator.');
+        pollFailCountRef.current += 1;
+        console.warn(`Backend server poll attempt ${pollFailCountRef.current} failed:`, err);
+        if (pollFailCountRef.current >= 3) {
+          setServerOnline(false);
+          setServerErrorMsg('Server Error: University server is currently offline. Please contact the administrator.');
+        }
       });
     };
 
-    const interval = setInterval(fetchLatestFromServer, 10000);
+    const interval = setInterval(fetchLatestFromServer, 25000);
     window.addEventListener('focus', fetchLatestFromServer);
     return () => {
       clearInterval(interval);
@@ -594,6 +643,7 @@ export default function App() {
         try {
           const db = await api.getDb();
           const serverStudents = sanitizeStudents(db.students || []);
+          suppressAutoSyncRef.current = true;
           setStudents(serverStudents);
           setCourses(sanitizeCourses(db.courses && db.courses.length > 0 ? db.courses : DEFAULT_COURSES));
           setCenters(db.centers && db.centers.length > 0 ? db.centers : DEFAULT_CENTERS);
@@ -634,6 +684,7 @@ export default function App() {
         try {
           const db = await api.getDb();
           const serverStudents = sanitizeStudents(db.students || []);
+          suppressAutoSyncRef.current = true;
           setStudents(serverStudents);
           setCourses(sanitizeCourses(db.courses && db.courses.length > 0 ? db.courses : DEFAULT_COURSES));
           setCenters(db.centers && db.centers.length > 0 ? db.centers : DEFAULT_CENTERS);
@@ -776,6 +827,7 @@ export default function App() {
                    Object.values(localPublishDocs.results || {}).some(v => v) ||
                    Object.values(localPublishDocs.idCards || {}).some(v => v);
 
+    suppressAutoSyncRef.current = true;
     setStudents(prev => prev.map(s => {
       if (s.id === publishingStudent.id) {
         return {
@@ -1128,6 +1180,7 @@ export default function App() {
         publishedDocs: mergedPd,
         isPublished: existing?.isPublished !== undefined ? existing.isPublished : true
       };
+      suppressAutoSyncRef.current = true;
       setStudents(prev => prev.map(s => s.id === editingStudentId ? updated : s));
       api.updateStudent(editingStudentId, {
         ...cleanedForm,
@@ -1157,6 +1210,7 @@ export default function App() {
         publishedDocs
       };
 
+      suppressAutoSyncRef.current = true;
       setStudents(prev => [newStudent, ...prev]);
       api.createStudent({ ...newStudent, courseName: cleanedForm.courseName, marksheetsData }).catch(err => console.error('API create failed:', err));
 
@@ -1202,6 +1256,7 @@ export default function App() {
 
   const handleDeleteStudent = (id) => {
     if (!confirm('Delete this candidate record?')) return;
+    suppressAutoSyncRef.current = true;
     setStudents(prev => prev.filter(s => s.id !== id));
     api.deleteStudent(id).catch(() => {});
   };
@@ -1212,7 +1267,10 @@ export default function App() {
     setCsvMessage('Processing CSV...');
 
     api.uploadCsv(csvFile).then(result => {
-      if (result.courses) setCourses(result.courses);
+      if (result.courses) {
+        suppressAutoSyncRef.current = true;
+        setCourses(result.courses);
+      }
       setCsvMessage(`Successfully imported ${result.courses?.length || 0} course(s)!`);
       setCsvFile(null);
     }).catch(err => {
@@ -1332,7 +1390,7 @@ export default function App() {
         }
       }
     }).catch(async (err) => {
-      if (!serverOnline || err.message?.includes('Failed to fetch') || err.message?.includes('NetworkError') || err.message?.includes('502') || err.message?.includes('503') || err.message?.includes('500') || err.message?.includes('530')) {
+      if (!serverOnline || err.message?.includes('Failed to fetch') || err.message?.includes('NetworkError') || err.message?.includes('timed out') || err.message?.includes('502') || err.message?.includes('503') || err.message?.includes('504') || err.message?.includes('500') || err.message?.includes('530')) {
         setPortalError('Server Error: University server is currently offline. Please contact the administrator.');
         return;
       }
@@ -1356,7 +1414,10 @@ export default function App() {
       }
       api.getDb().then(db => {
         const freshStudents = sanitizeStudents(db.students || []);
-        if (freshStudents.length > 0) setStudents(freshStudents);
+        if (freshStudents.length > 0) {
+          suppressAutoSyncRef.current = true;
+          setStudents(freshStudents);
+        }
         const freshMatch = findMatchingStudent(freshStudents);
         if (freshMatch) {
           setupPortalStudent(freshMatch);
