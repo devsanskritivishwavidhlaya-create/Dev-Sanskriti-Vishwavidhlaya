@@ -29,7 +29,7 @@
     { "source": "/portal", "destination": "/portal/index.html" },
     { "source": "/portal/", "destination": "/portal/index.html" },
     { "source": "/portal/:path*", "destination": "/portal/index.html" },
-    { "source": "/api/:path*", "destination": "https://mai-actress-its-newfoundland.trycloudflare.com/api/:path*" },
-    { "source": "/uploads/:path*", "destination": "https://mai-actress-its-newfoundland.trycloudflare.com/uploads/:path*" }
+    { "source": "/api/:path*", "destination": "https://mart-correct-occasionally-position.trycloudflare.com/api/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://mart-correct-occasionally-position.trycloudflare.com/uploads/:path*" }
   ]
 }
