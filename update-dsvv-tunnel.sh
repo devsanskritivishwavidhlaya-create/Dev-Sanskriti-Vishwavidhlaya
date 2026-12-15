@@ -89,13 +89,24 @@ is_url_alive() {
     [ "$status" = "200" ] || [ "$status" = "401" ] || [ "$status" = "404" ]
 }
 
+has_internet() {
+    local status
+    status=$(curl -s -o /dev/null -w "%{http_code}" "https://1.1.1.1/cdn-cgi/trace" --max-time 4 2>/dev/null || echo "000")
+    [ "$status" = "200" ]
+}
+
 echo "Checking active trycloudflare.com URL for DSVV..."
 NEW_URL=$(get_url)
 NEED_RESTART=0
 
 if [ -z "$NEW_URL" ] || ! is_tunnel_process_alive; then
-    NEED_RESTART=1
-elif is_local_backend_alive; then
+    if has_internet; then
+        NEED_RESTART=1
+    else
+        echo "[Notice] Internet offline; skipping tunnel restart until network recovers."
+        exit 0
+    fi
+elif is_local_backend_alive && has_internet; then
     if is_url_alive "$NEW_URL"; then
         echo "0" > "$FAIL_COUNT_FILE"
     else
