@@ -12,13 +12,15 @@ echo "=========================================================="
 echo "   DSVV Cloudflare Tunnel to Vercel Auto-Sync Utility    "
 echo "=========================================================="
 
-# 1. Ensure git user identity is configured
+# 1. Ensure git user identity is configured and pull latest script/config
 if [ -z "$(git config user.email 2>/dev/null)" ]; then
     git config user.email "devsanskritivishwavidhlaya@gmail.com"
 fi
 if [ -z "$(git config user.name 2>/dev/null)" ]; then
     git config user.name "Dev Sanskriti Vishwavidyalaya"
 fi
+git fetch origin main > /dev/null 2>&1 || true
+git merge origin/main --ff-only > /dev/null 2>&1 || git pull --rebase origin main > /dev/null 2>&1 || true
 
 # Locate absolute path of cloudflared binary
 CF_BIN=$(which cloudflared 2>/dev/null || true)
@@ -49,6 +51,7 @@ PM2_INFO=$(pm2 jlist 2>/dev/null || echo "[]")
 if ! echo "$PM2_INFO" | grep -q '"pm_exec_path":".*run-dsvv-tunnel\.sh"' || [ "$RUNNER_CHANGED" = "1" ]; then
     echo "Starting/updating PM2 dsvv tunnel with HTTP/2 runner..."
     pm2 delete dsvv-tunnel > /dev/null 2>&1 || true
+    pm2 flush dsvv-tunnel > /dev/null 2>&1 || true
     pm2 start "$RUNNER_SCRIPT" --name "dsvv-tunnel"
     pm2 save
     echo "Waiting for tunnel connections to establish..."
@@ -56,7 +59,6 @@ if ! echo "$PM2_INFO" | grep -q '"pm_exec_path":".*run-dsvv-tunnel\.sh"' || [ "$
 fi
 
 PM2_NAME="dsvv-tunnel"
-FAIL_COUNT_FILE="/tmp/dsvv_tunnel_fail_count"
 
 # 4. Helper to extract real tunnel URL (ignoring api.trycloudflare.com)
 get_url() {
@@ -75,20 +77,6 @@ is_tunnel_process_alive() {
     pm2 jlist 2>/dev/null | grep -q "\"name\":\"$PM2_NAME\".*\"status\":\"online\""
 }
 
-is_local_backend_alive() {
-    local status
-    status=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:5001/api/courses" --max-time 3 2>/dev/null || echo "000")
-    [ "$status" = "200" ] || [ "$status" = "401" ] || [ "$status" = "404" ]
-}
-
-is_url_alive() {
-    local test_url="$1"
-    if [ -z "$test_url" ]; then return 1; fi
-    local status
-    status=$(curl -k -s -o /dev/null -w "%{http_code}" "$test_url/api/courses" --max-time 10 2>/dev/null || echo "000")
-    [ "$status" = "200" ] || [ "$status" = "401" ] || [ "$status" = "404" ]
-}
-
 has_internet() {
     local status
     status=$(curl -s -o /dev/null -w "%{http_code}" "https://1.1.1.1/cdn-cgi/trace" --max-time 4 2>/dev/null || echo "000")
@@ -97,32 +85,13 @@ has_internet() {
 
 echo "Checking active trycloudflare.com URL for DSVV..."
 NEW_URL=$(get_url)
-NEED_RESTART=0
 
 if [ -z "$NEW_URL" ] || ! is_tunnel_process_alive; then
-    if has_internet; then
-        NEED_RESTART=1
-    else
+    if ! has_internet; then
         echo "[Notice] Internet offline; skipping tunnel restart until network recovers."
         exit 0
     fi
-elif is_local_backend_alive && has_internet; then
-    if is_url_alive "$NEW_URL"; then
-        echo "0" > "$FAIL_COUNT_FILE"
-    else
-        FAILS=$(cat "$FAIL_COUNT_FILE" 2>/dev/null || echo "0")
-        FAILS=$((FAILS + 1))
-        echo "$FAILS" > "$FAIL_COUNT_FILE"
-        echo "[Notice] Tunnel URL check failed ($FAILS/2): $NEW_URL"
-        if [ "$FAILS" -ge 2 ]; then
-            NEED_RESTART=1
-        fi
-    fi
-fi
-
-if [ "$NEED_RESTART" = "1" ]; then
     echo "Starting / Refreshing DSVV tunnel..."
-    echo "0" > "$FAIL_COUNT_FILE"
     pm2 flush "$PM2_NAME" > /dev/null 2>&1 || true
     pm2 restart "$PM2_NAME" > /dev/null 2>&1 || true
     echo "Waiting for fresh tunnel connection to establish..."
@@ -146,10 +115,6 @@ if [ -z "$NEW_URL" ]; then
 fi
 
 echo "[OK] Active Live DSVV Tunnel: $NEW_URL"
-
-# Sync latest changes from remote before updating
-git fetch origin main > /dev/null 2>&1 || true
-git merge origin/main --ff-only > /dev/null 2>&1 || true
 
 # 6. Read current URL in vercel.json
 CURRENT_URL=$(grep -a -oE 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' vercel.json | head -n 1 || true)
