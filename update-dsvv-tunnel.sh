@@ -116,23 +116,24 @@ fi
 
 echo "[OK] Active Live DSVV Tunnel: $NEW_URL"
 
-# 6. Read current URL in vercel.json
+# 6. Compare against origin/main (what Vercel actually deploys), not just local file
+REMOTE_URL=$(git show origin/main:vercel.json 2>/dev/null | grep -a -oE 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' | head -n 1 || true)
 CURRENT_URL=$(grep -a -oE 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' vercel.json | head -n 1 || true)
 
-if [ "$NEW_URL" == "$CURRENT_URL" ]; then
-    echo "[OK] vercel.json is already up to date with: $NEW_URL"
+if [ "$NEW_URL" == "$REMOTE_URL" ]; then
+    echo "[OK] origin/main vercel.json is already up to date with: $NEW_URL"
     echo "No push required."
     exit 0
 fi
 
-echo "Updating vercel.json: $CURRENT_URL -> $NEW_URL"
-
-# 7. Replace in vercel.json
-sed -i -E "s|https://[a-zA-Z0-9.-]+\.trycloudflare\.com|$NEW_URL|g" vercel.json
-
-# 8. Commit and push
-git add vercel.json
-git commit -m "chore: auto-sync dsvv tunnel url to $NEW_URL"
+if [ "$NEW_URL" != "$CURRENT_URL" ]; then
+    echo "Updating vercel.json: $CURRENT_URL -> $NEW_URL"
+    # 7. Replace in vercel.json
+    sed -i -E "s|https://[a-zA-Z0-9.-]+\.trycloudflare\.com|$NEW_URL|g" vercel.json
+    # 8. Commit
+    git add vercel.json
+    git commit -m "chore: auto-sync dsvv tunnel url to $NEW_URL"
+fi
 
 echo "Pushing changes to GitHub to trigger Vercel auto-deploy..."
 git pull --rebase origin main > /dev/null 2>&1 || true
