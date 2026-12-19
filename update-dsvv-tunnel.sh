@@ -94,6 +94,12 @@ is_tunnel_process_alive() {
     pm2 jlist 2>/dev/null | node -e "const a=JSON.parse(require('fs').readFileSync(0,'utf8')||'[]'); process.exit(a.some(p=>p.name==='$PM2_NAME'&&p.pm2_env&&p.pm2_env.status==='online')?0:1)" 2>/dev/null
 }
 
+is_tunnel_revoked() {
+    local logfile="$HOME/.pm2/logs/${PM2_NAME}-error.log"
+    [ -f "$logfile" ] || return 1
+    node -e "const fs=require('fs'),s=fs.readFileSync(process.argv[1],'utf8').slice(-65536); const parts=s.split('Requesting new quick Tunnel'); const tail=parts[parts.length-1]; process.exit(/Unauthorized:\s*Tunnel not found/i.test(tail)?0:1);" "$logfile" 2>/dev/null
+}
+
 has_internet() {
     local status
     status=$(curl -s -o /dev/null -w "%{http_code}" "https://1.1.1.1/cdn-cgi/trace" --max-time 4 2>/dev/null || echo "000")
@@ -103,7 +109,7 @@ has_internet() {
 echo "Checking active trycloudflare.com URL for DSVV..."
 NEW_URL=$(get_url)
 
-if [ -z "$NEW_URL" ] || ! is_tunnel_process_alive; then
+if [ -z "$NEW_URL" ] || ! is_tunnel_process_alive || is_tunnel_revoked; then
     if ! has_internet; then
         echo "[Notice] Internet offline; skipping tunnel restart until network recovers."
         exit 0
