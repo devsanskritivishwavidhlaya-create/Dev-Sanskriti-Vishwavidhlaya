@@ -8,19 +8,36 @@ export PATH="/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:$HOME/.nvm/v
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
+# Prevent overlapping manual and PM2 watcher runs from racing on .git or vercel.json
+if command -v flock > /dev/null 2>&1; then
+    exec 9>/tmp/dsvv-tunnel-sync.lock
+    if ! flock -n 9; then
+        echo "[Notice] Another tunnel sync run is already in progress; skipping."
+        exit 0
+    fi
+fi
+
 echo "=========================================================="
 echo "   DSVV Cloudflare Tunnel to Vercel Auto-Sync Utility    "
 echo "=========================================================="
 
-# 1. Ensure git user identity is configured and pull latest script/config
+# 1. Ensure git user identity, clean branch state, and latest script/config from origin/main
 if [ -z "$(git config user.email 2>/dev/null)" ]; then
     git config user.email "devsanskritivishwavidhlaya@gmail.com"
 fi
 if [ -z "$(git config user.name 2>/dev/null)" ]; then
     git config user.name "Dev Sanskriti Vishwavidyalaya"
 fi
+git rebase --abort > /dev/null 2>&1 || true
+git merge --abort > /dev/null 2>&1 || true
 git fetch origin main > /dev/null 2>&1 || true
-git merge origin/main --ff-only > /dev/null 2>&1 || git pull --rebase origin main > /dev/null 2>&1 || true
+if [ "$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)" != "main" ]; then
+    git checkout -B main origin/main > /dev/null 2>&1 || true
+fi
+git checkout -- vercel.json > /dev/null 2>&1 || true
+if ! git merge origin/main --ff-only > /dev/null 2>&1; then
+    git pull --rebase -X theirs origin main > /dev/null 2>&1 || git reset --hard origin/main > /dev/null 2>&1 || true
+fi
 
 # Locate absolute path of cloudflared binary
 CF_BIN=$(which cloudflared 2>/dev/null || true)
@@ -74,7 +91,7 @@ get_url() {
 }
 
 is_tunnel_process_alive() {
-    pm2 jlist 2>/dev/null | grep -q "\"name\":\"$PM2_NAME\".*\"status\":\"online\""
+    pm2 jlist 2>/dev/null | node -e "const a=JSON.parse(require('fs').readFileSync(0,'utf8')||'[]'); process.exit(a.some(p=>p.name==='$PM2_NAME'&&p.pm2_env&&p.pm2_env.status==='online')?0:1)" 2>/dev/null
 }
 
 has_internet() {
@@ -121,6 +138,7 @@ REMOTE_URL=$(git show origin/main:vercel.json 2>/dev/null | grep -a -oE 'https:/
 CURRENT_URL=$(grep -a -oE 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' vercel.json | head -n 1 || true)
 
 if [ "$NEW_URL" == "$REMOTE_URL" ]; then
+    git checkout -- vercel.json > /dev/null 2>&1 || true
     echo "[OK] origin/main vercel.json is already up to date with: $NEW_URL"
     echo "No push required."
     exit 0
@@ -130,14 +148,24 @@ if [ "$NEW_URL" != "$CURRENT_URL" ]; then
     echo "Updating vercel.json: $CURRENT_URL -> $NEW_URL"
     # 7. Replace in vercel.json
     sed -i -E "s|https://[a-zA-Z0-9.-]+\.trycloudflare\.com|$NEW_URL|g" vercel.json
-    # 8. Commit
+fi
+
+# 8. Commit whenever vercel.json differs from HEAD (handles interrupted prior commits too)
+if ! git diff --quiet -- vercel.json || ! git diff --cached --quiet -- vercel.json; then
     git add vercel.json
     git commit -m "chore: auto-sync dsvv tunnel url to $NEW_URL"
 fi
 
+if [ -z "$(git log origin/main..HEAD --oneline 2>/dev/null)" ]; then
+    echo "[ERROR] No commit ahead of origin/main to push."
+    exit 1
+fi
+
 echo "Pushing changes to GitHub to trigger Vercel auto-deploy..."
-git pull --rebase origin main > /dev/null 2>&1 || true
-git push origin main
+if ! git pull --rebase -X theirs origin main > /dev/null 2>&1; then
+    git rebase --abort > /dev/null 2>&1 || true
+fi
+git push origin HEAD:main
 
 echo ""
 echo "=========================================================="
